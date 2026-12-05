@@ -2,6 +2,7 @@
 
     python -m dotg.capture                      # proxy on 127.0.0.1:25000, writes captures/<timestamp>/
     python -m dotg.capture summarize <dir>      # group bodies by endpoint, for model generation
+    python -m dotg.capture redact <dir>         # re-apply redaction to an existing capture
 
 Patch the game to 127.0.0.1 (tools/patch_game.py set 127.0.0.1) and play. The proxy:
 - forwards HTTP to nWay over HTTPS (the client speaks plain HTTP to us, so no certificates);
@@ -62,17 +63,33 @@ def _redact_ip(match: re.Match) -> str:
     return match.group(0) if any(addr in n for n in KEEP_NETWORKS) else "x.x.x.x"
 
 
+# Fields that identify the player or their machine (names of ranks etc. are kept).
+PERSONAL_KEY = re.compile(r"^(device_?id|device_?model|platform_?tag|channel_?id|nick_?name|user_?name|"
+                          r"display_?name|steam_?id|platform_?id|persona(_?name)?)$", re.I)
+STEAM_ID = re.compile(r"\b7656119\d{10}\b")
+
+
 def redact(value, key: str = ""):
-    """Copy of a JSON-like value with secrets and public IPs removed."""
+    """Copy of a JSON-like value with secrets, personal fields, Steam IDs and public IPs removed."""
     if isinstance(value, dict):
-        return {k: redact(v, k) for k, v in value.items()}
+        return {STEAM_ID.sub("<steamid>", k): redact(v, k) for k, v in value.items()}
     if isinstance(value, list):
         return [redact(v, key) for v in value]
     if isinstance(value, str):
-        if key and SECRET_KEY.search(key) and value:
+        if key and value and (SECRET_KEY.search(key) or PERSONAL_KEY.match(key)):
             return f"<redacted:{len(value)}>"
-        return IPV4.sub(_redact_ip, value)
+        return STEAM_ID.sub("<steamid>", IPV4.sub(_redact_ip, value))
+    if isinstance(value, int) and not isinstance(value, bool) and STEAM_ID.fullmatch(str(value)):
+        return "<steamid>"
     return value
+
+
+def payload_entry(payload: bytes) -> dict:
+    """lobby/message TCP payloads are JSON; keep them readable (and redactable) instead of hex."""
+    try:
+        return {"json": _expand(json.loads(payload.decode("utf-8")))}
+    except (UnicodeDecodeError, ValueError):
+        return {"hex": payload.hex()}
 
 
 def parse_body(text: str):
@@ -202,7 +219,7 @@ class Relays:
                         command, payload = codec.encode("AC_JoinOk", **{**fields, "udpPort": local})
                         header = TCP_HEADER.pack(HEADER_SIZE + len(payload), flag, seq, command)
                 else:
-                    entry["hex"] = payload.hex()
+                    entry.update(payload_entry(payload))
                 log.write(json.dumps(redact(entry)) + "\n")
                 log.flush()
                 writer.write(header + payload)
@@ -378,6 +395,25 @@ class Capture:
 
 # --- Summaries ----------------------------------------------------------------
 
+def redact_folder(folder: Path) -> None:
+    """Re-apply redaction to an existing capture folder, in place (for captures made before a rule existed)."""
+    count = 0
+    for f in folder.rglob("http/*.json"):
+        f.write_text(json.dumps(redact(json.loads(f.read_text(encoding="utf-8"))), indent=2, ensure_ascii=False),
+                     encoding="utf-8")
+        count += 1
+    for f in folder.rglob("tcp/*.jsonl"):
+        lines = []
+        for line in f.read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            if "hex" in entry and "name" not in entry:
+                entry.update(payload_entry(bytes.fromhex(entry.pop("hex"))))
+            lines.append(json.dumps(redact(entry)))
+        f.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        count += 1
+    print(f"Redacted {count} files in {folder}")
+
+
 def summarize(folder: Path) -> None:
     """Writes samples/<endpoint>.json: every response body seen for each endpoint."""
     files = sorted(folder.rglob("http/*.json"))
@@ -398,6 +434,9 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["summarize"]:
         summarize(Path(argv[1]))
+        return
+    if argv[:1] == ["redact"]:
+        redact_folder(Path(argv[1]))
         return
     p = argparse.ArgumentParser(prog="python -m dotg.capture", description="Capture proxy for nWay's servers")
     p.add_argument("--upstream", default=DEFAULT_UPSTREAM)

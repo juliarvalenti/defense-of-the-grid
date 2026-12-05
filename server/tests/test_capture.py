@@ -116,3 +116,32 @@ async def _end_to_end(tmp_path):
     arena_log = (run_dir / "tcp" / "arena-001.jsonl").read_text().splitlines()
     join = json.loads(arena_log[-1])
     assert join["name"] == "AC_JoinOk" and join["fields"]["udpPort"] == 5555 and join["rewritten_udpPort"] == udp_port
+
+
+def test_redact_personal_fields_and_steam_ids():
+    data = {"platformTag": "someone", "device_id": "abc", "channel_id": "76561197960287930",
+            "friends": [76561197960287930, "76561197960287931"], "name": "Bronze III",
+            "note": "id 76561197960287930 here"}
+    assert capture.redact(data) == {"platformTag": "<redacted:7>", "device_id": "<redacted:3>",
+                                    "channel_id": "<redacted:17>", "friends": ["<steamid>", "<steamid>"],
+                                    "name": "Bronze III", "note": "id <steamid> here"}
+
+
+def test_tcp_json_payload_is_redacted():
+    entry = capture.payload_entry(b'{"pid":"p","accessToken":"eyJabc"}')
+    assert capture.redact(entry) == {"json": {"pid": "p", "accessToken": "<redacted:6>"}}
+    assert capture.payload_entry(b"\x00\x01") == {"hex": "0001"}
+
+
+def test_redact_folder(tmp_path):
+    (tmp_path / "http").mkdir()
+    (tmp_path / "tcp").mkdir()
+    (tmp_path / "http" / "0001_GET_x.json").write_text(json.dumps({"steam": 76561197960287930}))
+    (tmp_path / "tcp" / "lobby.jsonl").write_text(json.dumps({"hex": b'{"accessToken":"secret"}'.hex()}) + "\n")
+    capture.redact_folder(tmp_path)
+    assert json.loads((tmp_path / "http" / "0001_GET_x.json").read_text()) == {"steam": "<steamid>"}
+    assert json.loads((tmp_path / "tcp" / "lobby.jsonl").read_text()) == {"json": {"accessToken": "<redacted:6>"}}
+
+
+def test_steam_ids_as_keys():
+    assert capture.redact({"76561197960287930": "pid1"}) == {"<steamid>": "pid1"}

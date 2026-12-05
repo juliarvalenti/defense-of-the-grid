@@ -1,0 +1,20 @@
+# Generated from the game's code: never commit
+server/dotg/protocol/schema.py
+decompiled/
+
+# Game files
+*.dat
+GameAssembly.dll
+
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+*.sqlite3
+
+# .NET
+bin/
+obj/
+*.user
+.vs/

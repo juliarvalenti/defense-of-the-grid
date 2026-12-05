@@ -119,9 +119,9 @@ async def _end_to_end(tmp_path):
 
 
 def test_redact_personal_fields_and_steam_ids():
-    data = {"platformTag": "someone", "device_id": "abc", "channel_id": "76561197960287930",
-            "friends": [76561197960287930, "76561197960287931"], "name": "Bronze III",
-            "note": "id 76561197960287930 here"}
+    data = {"platformTag": "someone", "device_id": "abc", "channel_id": "76561190000000001",
+            "friends": [76561190000000001, "76561190000000002"], "name": "Bronze III",
+            "note": "id 76561190000000001 here"}
     assert capture.redact(data) == {"platformTag": "<redacted:7>", "device_id": "<redacted:3>",
                                     "channel_id": "<redacted:17>", "friends": ["<steamid>", "<steamid>"],
                                     "name": "Bronze III", "note": "id <steamid> here"}
@@ -136,7 +136,7 @@ def test_tcp_json_payload_is_redacted():
 def test_redact_folder(tmp_path):
     (tmp_path / "http").mkdir()
     (tmp_path / "tcp").mkdir()
-    (tmp_path / "http" / "0001_GET_x.json").write_text(json.dumps({"steam": 76561197960287930}))
+    (tmp_path / "http" / "0001_GET_x.json").write_text(json.dumps({"steam": 76561190000000001}))
     (tmp_path / "tcp" / "lobby.jsonl").write_text(json.dumps({"hex": b'{"accessToken":"secret"}'.hex()}) + "\n")
     capture.redact_folder(tmp_path)
     assert json.loads((tmp_path / "http" / "0001_GET_x.json").read_text()) == {"steam": "<steamid>"}
@@ -144,4 +144,4 @@ def test_redact_folder(tmp_path):
 
 
 def test_steam_ids_as_keys():
-    assert capture.redact({"76561197960287930": "pid1"}) == {"<steamid>": "pid1"}
+    assert capture.redact({"76561190000000001": "pid1"}) == {"<steamid>": "pid1"}

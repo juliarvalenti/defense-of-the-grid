@@ -52,35 +52,33 @@ def parse_encode(lines: list[str], fields: dict[str, str], enums: set[str]):
     """Turn an Encode() body into a list of (name, kind, type) entries."""
     out, warnings = [], []
     local_casts: dict[str, tuple[str, str]] = {}  # local -> (cast type, source expr)
-    pending_list: tuple[str, str] | None = None   # (property, count type)
+    pending_list: tuple[str, str, str] | None = None  # (property, count type, count local)
     for line in lines:
         cast = re.match(r"(\w+) (\w+) = \((\w+)\)(\w+)(\.Count)?;", line)
         if cast:
             _, local, ctype, prop, is_count = cast.groups()
             if is_count:
-                pending_list = (prop, SCALARS.get(ctype, ctype))
+                pending_list = (prop, SCALARS.get(ctype, ctype), local)
             else:
                 local_casts[local] = (SCALARS.get(ctype, ctype), prop)
             continue
-        elem = re.match(r"(\w+) (\w+) = (\w+)\[i\];", line)
-        if elem and pending_list:
+        elem = re.match(r"(\w+) (\w+) = (\w+)\[\w+\];", line)
+        if elem and pending_list and elem.group(3) == pending_list[0]:
             local_casts[elem.group(2)] = (SCALARS.get(elem.group(1), elem.group(1)), "__elem__")
             continue
         enc = re.search(r"BinaryCodec\.Encode\(encoder, (\w+)\)", line)
-        nested = re.search(r"(\w+)(\[i\])?\.Encode\(encoder\)", line)
+        nested = re.search(r"(\w+)(\[\w+\])?\.Encode\(encoder\)", line)
         if enc:
             name = enc.group(1)
             if name in local_casts:
                 ctype, src = local_casts.pop(name)
                 if src == "__elem__":
-                    prop, count = pending_list
+                    prop, count, _ = pending_list
                     out.append((prop, "list", {"count": count, "item": ctype}))
                     pending_list = None
-                elif pending_list and src == pending_list[0]:
-                    continue
                 else:
                     out.append((src, "scalar", ctype))
-            elif pending_list and name == "value":
+            elif pending_list and name == pending_list[2]:
                 continue  # the count itself; the list entry is added with its items
             elif name in fields:
                 ctype = fields[name]
@@ -95,7 +93,7 @@ def parse_encode(lines: list[str], fields: dict[str, str], enums: set[str]):
         elif nested and not line.startswith("public"):
             prop, indexed = nested.groups()
             if indexed and pending_list:
-                list_prop, count = pending_list
+                list_prop, count, _ = pending_list
                 item = re.sub(r"List<(\w+)>", r"\1", fields.get(list_prop, "?"))
                 out.append((list_prop, "list", {"count": count, "item": item}))
                 pending_list = None

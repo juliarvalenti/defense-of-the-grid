@@ -6,7 +6,7 @@ What the client expects, from reading its code. Facts are marked **verified** on
 
 1. `LaunchContext.LoadPlayerLaunchContext()` returns the only hardcoded address:
    `{ "VersionUrl": "https://prod.prcon.nwaygames.com:25000/auth/version?market={market}&version={version}" }`.
-   The mod replaces it (see `mod/DefenseOfTheGrid/Mod.cs`).
+   `tools/patch_game.py` repoints this literal in `global-metadata.dat`.
 2. `AuthManager.FetchSystemSettings` GETs that URL. The reply is
    `{"result": 0, "settings": "<JSON string>"}`. `result` uses `HTTPResultCode` (SUCCESS = 0, FAIL = -1, TIMEOUT = -2, UNKNOWN = -3, EXCEPTION = -4).
 3. `settings` is read by `SystemSettings.Deserialize`: `developmentMode`, a `GamePlay` object, and a `Connection` object with

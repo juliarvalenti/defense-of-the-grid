@@ -83,9 +83,9 @@ class Frontend:
     async def version(self, request: web.Request) -> web.Response:
         q = dict(request.query)
         result = builds.check(q, self.allowed_builds, self.config.allow_unknown_builds)
-        LOG.info("version check from %s market=%s version=%s build=%s mod=%s -> %s",
+        LOG.info("version check from %s market=%s version=%s build=%s proto=%s -> %s",
                  request.remote, q.get("market"), q.get("version"),
-                 q.get("dotg_build", "")[:12], q.get("dotg_mod"), "ok" if result.ok else result.reason)
+                 q.get("dotg_build", "")[:12], q.get("dotg_proto"), "ok" if result.ok else result.reason)
         settings = system_settings(self.config, "" if result.ok else result.reason)
         return web.json_response({"result": SUCCESS, "settings": json.dumps(settings)})
 

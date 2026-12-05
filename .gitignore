@@ -18,3 +18,7 @@ bin/
 obj/
 *.user
 .vs/
+
+# Capture proxy output and patch backups
+captures/
+*.orig

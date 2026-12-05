@@ -1,9 +1,9 @@
 """Client build checks.
 
-The mod appends three query parameters to the game's version URL:
-    dotg_build  SHA-256 of GameAssembly.dll + global-metadata.dat (the game's compiled code)
-    dotg_mod    the mod's version
-    dotg_proto  the mod <-> server protocol version
+tools/patch_game.py puts two query parameters in the game's version URL:
+    dotg_build  SHA-256 of GameAssembly.dll + the unpatched global-metadata.dat
+                (the game's compiled code; the same whichever server it points at)
+    dotg_proto  the patch <-> server protocol version
 
 Rollback needs identical game logic on both machines, so the server refuses
 builds it does not know instead of letting matches desync.
@@ -38,9 +38,9 @@ def load_allowed(path: Path) -> set[str]:
 def check(query: dict[str, str], allowed: set[str], allow_unknown: bool) -> BuildCheck:
     proto = query.get("dotg_proto")
     if proto is None:
-        return BuildCheck(False, "Client is not running the Defense of the Grid mod.")
+        return BuildCheck(False, "This game is not patched for Defense of the Grid.")
     if proto != str(PROTOCOL_VERSION):
-        return BuildCheck(False, f"Mod protocol {proto}, server protocol {PROTOCOL_VERSION}. Update the mod or the server.")
+        return BuildCheck(False, f"Patch protocol {proto}, server protocol {PROTOCOL_VERSION}. Update the patcher or the server.")
     build = query.get("dotg_build", "").lower()
     if build in allowed or allow_unknown:
         return BuildCheck(True)

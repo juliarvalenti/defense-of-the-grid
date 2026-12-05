@@ -5,30 +5,37 @@ Online play for **Power Rangers: Battle for the Grid** after nWay shuts down its
 Two parts:
 
 - **`server/`**: a Python server that does what nWay's servers did: login, profiles, lobbies, matchmaking, and the arena that sets up matches.
-- **`mod/`**: a MelonLoader mod that points the game at a server of your choice.
+- **`tools/patch_game.py`**: points your copy of the game at a server of your choice.
 
 Matches use the game's own rollback netcode, peer to peer. The server only introduces the two players. If they can't reach each other directly, it relays their inputs.
 
-> Status: early scaffold. Nothing here has run against the game yet.
+> Status: early. See [TESTING.md](TESTING.md) for everything that still has to be checked.
 
 ## How it works
 
-The game has one hardcoded server address, the "version URL". The server's reply to it tells the game where everything else is. The mod changes that one URL, so:
+The game has one hardcoded server address, the "version URL". The server's reply to it tells the game where everything else is. The patcher changes that one URL, so:
 
 - no hosts-file edits
 - no certificates (the game's Unity version allows plain `http://`)
-- no changes to game files: MelonLoader patches the game in memory
+- one file changed, `global-metadata.dat`, with a backup kept next to it
 
-The mod also sends a hash of the game's code. The server refuses builds it doesn't know, because rollback desyncs when two players run different game logic.
+The patched URL also carries a hash of the game's code. The server refuses builds it doesn't know, because rollback desyncs when two players run different game logic.
 
 Details: [docs/protocol.md](docs/protocol.md).
 
 ## Playing
 
-1. Someone runs the server (below). Players reach it over Tailscale, a LAN, or the internet.
-2. Install [MelonLoader](https://melonloader.co) 0.6.x into the game folder, and put `DefenseOfTheGrid.dll` in `Mods/`.
-3. Start the game once. Edit `UserData/DefenseOfTheGrid/servers.json` to add the server's address and select it.
-4. Play online as usual.
+1. Someone runs a server (below). Players reach it over Tailscale, a LAN, or the internet.
+2. Point your game at it:
+
+   ```sh
+   python tools/patch_game.py set <server address>        # e.g. 100.101.102.103 or host:port
+   ```
+
+   It prints your build hash: send it to the server host.
+3. Start the game from Steam and play online as usual.
+
+`python tools/patch_game.py status` shows the current server; `restore` undoes the patch. Steam's "Verify integrity of game files" also undoes it.
 
 Windows may ask to allow the game through the firewall the first time a match starts. Allow it.
 
@@ -38,13 +45,14 @@ Requires Python 3.11+.
 
 ```sh
 cd server
-pip install -e .[dev]
-python -m dotg --public-host <address players use, e.g. your Tailscale IP>
+python -m venv .venv
+.venv/Scripts/pip install -e .[dev]          # Linux/macOS: .venv/bin/pip
+.venv/Scripts/python -m dotg --public-host <address players use, e.g. your Tailscale IP>
 ```
 
 Ports: HTTP 25000 (TCP), arena 26000 (TCP and UDP). Change them with `--http-port`, `--arena-tcp-port` and `--arena-udp-port`.
 
-Allowed game builds go in `allowed_builds.txt`, one hash per line. The mod logs the hash at startup. `--allow-unknown-builds` skips the check during development.
+Allowed game builds go in `allowed_builds.txt`, one hash per line. `--allow-unknown-builds` skips the check during development.
 
 ## Development
 
@@ -55,15 +63,22 @@ Arena packet layouts are generated from the game's own code, which you decompile
 1. Decompile `BattleForTheGrid_BackUpThisFolder_ButDontShipItWithYourGame/Managed/Assembly-CSharp.dll` (in the game folder) with [ILSpy](https://github.com/icsharpcode/ILSpy): `ilspycmd -p -o decompiled <that dll>`.
 2. `python tools/gen_protocol.py decompiled` writes `server/dotg/protocol/schema.py`.
 
+### Capturing nWay's servers (until December 31)
+
+`python -m dotg.capture` is a proxy between a patched game and nWay's live servers. It records every HTTP exchange and the arena, lobby and messaging traffic, so our server can match what the game expects.
+
+```sh
+python tools/patch_game.py set 127.0.0.1
+cd server && .venv/Scripts/python -m dotg.capture        # writes captures/<timestamp>/
+```
+
+Captures contain your account. Login keys, tokens and public IPs are redacted, but keep capture folders private; they are git-ignored.
+
 ### Tests
 
 ```sh
-cd server && pytest
+cd server && .venv/Scripts/python -m pytest
 ```
-
-### Building the mod
-
-See the comment at the top of `mod/DefenseOfTheGrid/DefenseOfTheGrid.csproj`.
 
 ## What is not in this repo
 
@@ -71,11 +86,12 @@ No game files, assets or decompiled code, and nothing generated from them. Playe
 
 ## Roadmap
 
-1. Boot to the main menu: `/auth/version`, login, profile and startup data.
-2. Matchmaking and an arena match with TCP relay.
-3. The P2P handshake, over Tailscale first.
-4. Server picker screen (launcher first, in-game later).
-5. Saved profiles, ranked, leaderboards.
+1. Capture nWay's servers before they close.
+2. Boot to the main menu: `/auth/version`, login, profile and startup data.
+3. Matchmaking and an arena match with TCP relay.
+4. The P2P handshake, over Tailscale first.
+5. Server picker: a small launcher that runs the patcher and starts the game.
+6. Saved profiles, ranked, leaderboards.
 
 ## Not affiliated
 

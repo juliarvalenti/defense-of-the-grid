@@ -109,13 +109,14 @@ class Arena(asyncio.DatagramProtocol):
         return match_id
 
     def join_info(self) -> dict:
-        """The "arena" and "stun" objects for the match/find reply. Field names TODO: check
-        ArenaServer.CreateServer / Server.CreateServer in the client."""
+        """The "arena" and "stun" objects for the match reply
+        (client: ArenaServer.Create and Server.Create)."""
         stun_host, _, stun_port = self.config.stun.partition(":")
         return {
             "arena": {"tcp_host": self.config.public_host, "tcp_port": self.config.arena_tcp_port,
-                      "udp_host": self.config.public_host, "udp_port": self.config.arena_udp_port},
-            "stun": {"host": stun_host, "port": int(stun_port or 3478)} if stun_host else {},
+                      "udp_host": self.config.public_host, "udp_port": self.config.arena_udp_port,
+                      "ws_host": "", "ws_port": 0},
+            "stun": {"region": "NA", "ip": stun_host, "port": int(stun_port or 3478)} if stun_host else {},
         }
 
     async def serve(self) -> None:

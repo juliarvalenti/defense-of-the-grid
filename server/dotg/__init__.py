@@ -2,5 +2,5 @@
 
 __version__ = "0.1.0"
 
-# Bump when the mod <-> server contract changes (URL params, endpoints, arena flow).
+# Bump when the patch <-> server contract changes (URL params, endpoints, arena flow).
 PROTOCOL_VERSION = 1

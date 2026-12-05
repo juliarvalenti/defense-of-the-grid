@@ -42,10 +42,43 @@ All 70 paths found in the client are listed in `server/dotg/http_api.py` (`ENDPO
 
 The client allows P2P by default (`Console.limitNetworkType = P2P`). The handshake is in the docstring of `server/dotg/arena.py`.
 
+## Observed: nWay's live arena (casual match, 2026-12-05, client 2.9.2.23992)
+
+**Verified** by capture. One casual match, one round (`roundSetFormat` 0), `roundTime` 12000.
+
+nWay's arena did **not** attempt UDP or P2P: no `AC_InitUDP`, no `AC_InitP2P`, zero UDP packets. It chose `TCP_RELAY` with `inputDelay` 4.
+
+| Time | Direction | Packet | Notes |
+|---|---|---|---|
+| 0.0 s | ⇄ | `CA_Time` / `AC_Time` ×5, ~200 ms apart | Clock sync. Client and server timestamps in µs; `AC_Time` echoes `clientTimestamp` |
+| 0.9 s | → | `CA_Join` | `leagueId` 1, `market` 5 (Steam), `platform` 0 |
+| 0.9 s | ← | `AC_JoinOk` | `sessionId` small (4), `udpPort` per match (30042) even though UDP went unused |
+| +0.8 s | ⇄ | `AC_LatencyCheck` / `CA_LatencyCheck` | Then `CA_Ping` from the client about once a second |
+| +0.2 s | ← | `AC_NetworkSelection(TCP_RELAY, 4)` then `AC_StartLoading` | |
+| +3.3 s | → | `CA_UpdateLoadingProgress(100)` | Only one progress packet, at 100 |
+| +4.5 s | ← | `AC_StartRound` | `randSeed` = Unix seconds; `serverTimestamp` in ms; `roundStartServerTimestamp` = `serverTimestamp` + 2000 |
+| round | ← | `AC_Frame` every 200 ms | `serverTimestamp` ms since round start, `serverFrame` ≈ elapsed × 60. First one exactly at round start |
+| round | ⇄ | `CCA_Action` | One input per packet; ~20/s sent, relayed to the opponent verbatim. `latestInputsFrame` is the frame number |
+| round | → | `CA_Rollback` | `currentFrame`, `rollbackTargetFrame`, `jumpTargetFrame`: telemetry, not answered |
+| round | → | `CA_GameStats` | Each side's warriors' health, roughly every 4 s: telemetry, not answered |
+| end | → | `CA_RoundEnd` | Per-team health / health max, `KeyValue` stats, `frame` |
+| end | ← | `AC_RoundEnd(isFinished, roundResult)` | `roundResult` = winning slot. Arena closes the connection ~1 s later |
+| after | HTTP | `match/get_match_result`, `user/sync_client_data` | Results and rewards come over HTTP, not the arena |
+
+## Observed: nWayPlay lobby and messaging TCP
+
+**Verified** by capture. Same 8-byte header as the arena, `command` 0, payload is JSON.
+Requests carry `path` and `counter`; replies echo both plus `result`, `error {num, text}` and `maintenance`.
+Server pushes use `path: "cmd"` and a `code` (1020 after `/authenticate`).
+
+Seen: `/authenticate`, `/ping`, `/lobby/get/cqchecker`, `/lobby/set/cqstatus` (repeats), `/lobby/invitation/list`,
+`/friend/list`, `/friend/get/invite`, `/match`, `/block/list`.
+
+Addresses come from nWayPlay `/login`'s `domainList`: `messageTcp` 8090, `lobbyTcp` 8190 (plus websocket variants the PC client doesn't use).
+
 ## Open questions
 
-- Field names in `match.arena` and `match.stun`.
+- Whether P2P works at all, given production used TCP relay. Test over Tailscale.
 - Whether P2P traffic between clients uses DTLS, and so whether the server must issue `rsa_pub`/`rsa_priv`.
-- What the arena still does during a P2P match (round start/end, `AC_Time`, round reports).
+- Best-of-3 matches, rematch and the post-match flow (`AC_PostMatch`); not seen yet.
 - Whether `servercheck`/`servercheckmessage` shows a message to the player.
-- The lobby and messaging TCP services and their protocol (`nWayPlayConnector`).

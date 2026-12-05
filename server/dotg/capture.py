@@ -76,7 +76,7 @@ def redact(value, key: str = ""):
     if isinstance(value, list):
         return [redact(v, key) for v in value]
     if isinstance(value, str):
-        if key and value and (SECRET_KEY.search(key) or PERSONAL_KEY.match(key)):
+        if key and value and key.lower() != "key" and (SECRET_KEY.search(key) or PERSONAL_KEY.match(key)):
             return f"<redacted:{len(value)}>"
         return STEAM_ID.sub("<steamid>", IPV4.sub(_redact_ip, value))
     if isinstance(value, int) and not isinstance(value, bool) and STEAM_ID.fullmatch(str(value)):

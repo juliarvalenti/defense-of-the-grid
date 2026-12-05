@@ -145,3 +145,9 @@ def test_redact_folder(tmp_path):
 
 def test_steam_ids_as_keys():
     assert capture.redact({"76561190000000001": "pid1"}) == {"<steamid>": "pid1"}
+
+
+def test_keyvalue_names_are_kept():
+    # ArenaProtocol.KeyValue stat pairs: the field called "key" holds a stat name, not a secret.
+    assert capture.redact({"key": "TotalDamage", "value": 7, "login_key": "s"}) == \
+        {"key": "TotalDamage", "value": 7, "login_key": "<redacted:1>"}

@@ -151,3 +151,17 @@ def test_keyvalue_names_are_kept():
     # ArenaProtocol.KeyValue stat pairs: the field called "key" holds a stat name, not a secret.
     assert capture.redact({"key": "TotalDamage", "value": 7, "login_key": "s"}) == \
         {"key": "TotalDamage", "value": 7, "login_key": "<redacted:1>"}
+
+
+def test_prefixed_name_fields():
+    assert capture.redact({"hostDisplayName": "someone", "owner_nickname": "x", "lobbyName": "Fun"}) == \
+        {"hostDisplayName": "<redacted:7>", "owner_nickname": "<redacted:1>", "lobbyName": "Fun"}
+
+
+def test_binaryformatter_blobs_are_summarized():
+    import base64
+    raw = b"\x00\x01\x00\x00\x00\xff\xff\xff\xff<DisplayName>k__BackingField<PlatformUserId>k__BackingField 76561190000000001"
+    blob = base64.b64encode(raw).decode()
+    assert blob.startswith(capture.BINARY_FORMATTER_B64)
+    assert capture.redact({"playerData": blob}) == {"playerData": {
+        "_redacted_binaryformatter_bytes": len(raw), "fields": ["DisplayName", "PlatformUserId"]}}

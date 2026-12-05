@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import ipaddress
 import itertools
 import json
@@ -64,9 +65,23 @@ def _redact_ip(match: re.Match) -> str:
 
 
 # Fields that identify the player or their machine (names of ranks etc. are kept).
-PERSONAL_KEY = re.compile(r"^(device_?id|device_?model|platform_?tag|channel_?id|nick_?name|user_?name|"
-                          r"display_?name|steam_?id|platform_?id|persona(_?name)?)$", re.I)
+PERSONAL_KEY = re.compile(r"(device_?id|device_?model|platform_?tag|channel_?id|nick_?name|user_?name|"
+                          r"display_?name|steam_?id|platform_?id|persona(_?name)?)$", re.I)  # suffix: hostDisplayName too
 STEAM_ID = re.compile(r"\b7656119\d{10}\b")
+
+
+# .NET BinaryFormatter blobs, base64-encoded (e.g. lobby playerData). They hold display names and
+# Steam IDs where no other rule can see them, so keep only the field names.
+BINARY_FORMATTER_B64 = "AAEAAAD/////"
+
+
+def _summarize_blob(value: str) -> dict:
+    try:
+        raw = base64.b64decode(value)
+    except ValueError:
+        return {"_redacted_blob": len(value)}
+    fields = sorted({m.decode() for m in re.findall(rb"<(\w+)>k__BackingField", raw)})
+    return {"_redacted_binaryformatter_bytes": len(raw), "fields": fields}
 
 
 def redact(value, key: str = ""):
@@ -76,7 +91,9 @@ def redact(value, key: str = ""):
     if isinstance(value, list):
         return [redact(v, key) for v in value]
     if isinstance(value, str):
-        if key and value and key.lower() != "key" and (SECRET_KEY.search(key) or PERSONAL_KEY.match(key)):
+        if value.startswith(BINARY_FORMATTER_B64):
+            return _summarize_blob(value)
+        if key and value and key.lower() != "key" and (SECRET_KEY.search(key) or PERSONAL_KEY.search(key)):
             return f"<redacted:{len(value)}>"
         return STEAM_ID.sub("<steamid>", IPV4.sub(_redact_ip, value))
     if isinstance(value, int) and not isinstance(value, bool) and STEAM_ID.fullmatch(str(value)):

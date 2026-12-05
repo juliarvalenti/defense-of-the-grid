@@ -165,3 +165,9 @@ def test_binaryformatter_blobs_are_summarized():
     assert blob.startswith(capture.BINARY_FORMATTER_B64)
     assert capture.redact({"playerData": blob}) == {"playerData": {
         "_redacted_binaryformatter_bytes": len(raw), "fields": ["DisplayName", "PlatformUserId"]}}
+
+
+def test_sender_names_in_chat():
+    msg = {"senderName": "someone", "metadata": {"senderName": {"ps4": None, "steam": "someone", "crossplay": "x"}}}
+    assert capture.redact(msg) == {"senderName": "<redacted:7>", "metadata": {"senderName": {
+        "ps4": None, "steam": "<redacted:7>", "crossplay": "<redacted:1>"}}}

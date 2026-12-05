@@ -66,7 +66,7 @@ def _redact_ip(match: re.Match) -> str:
 
 # Fields that identify the player or their machine (names of ranks etc. are kept).
 PERSONAL_KEY = re.compile(r"(device_?id|device_?model|platform_?tag|channel_?id|nick_?name|user_?name|"
-                          r"display_?name|steam_?id|platform_?id|persona(_?name)?)$", re.I)  # suffix: hostDisplayName too
+                          r"display_?name|sender_?name|player_?name|steam_?id|platform_?id|persona(_?name)?)$", re.I)  # suffix: hostDisplayName too
 STEAM_ID = re.compile(r"\b7656119\d{10}\b")
 
 
@@ -87,7 +87,15 @@ def _summarize_blob(value: str) -> dict:
 def redact(value, key: str = ""):
     """Copy of a JSON-like value with secrets, personal fields, Steam IDs and public IPs removed."""
     if isinstance(value, dict):
-        return {STEAM_ID.sub("<steamid>", k): redact(v, k) for k, v in value.items()}
+        out = {}
+        for k, v in value.items():
+            if PERSONAL_KEY.search(k) and isinstance(v, dict):
+                # e.g. senderName: {"steam": ..., "ps4": ..., "crossplay": ...}: every string is a name
+                v = {kk: f"<redacted:{len(vv)}>" if isinstance(vv, str) and vv else vv for kk, vv in v.items()}
+                out[STEAM_ID.sub("<steamid>", k)] = v
+            else:
+                out[STEAM_ID.sub("<steamid>", k)] = redact(v, k)
+        return out
     if isinstance(value, list):
         return [redact(v, key) for v in value]
     if isinstance(value, str):

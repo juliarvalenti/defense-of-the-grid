@@ -88,7 +88,7 @@ Unless a row says otherwise, test on Windows with the Steam version, the game pa
 | C6.4 | Best-of sets (2 and 3 round wins) end correctly | ⬜ | `RoundSetFormat` |
 | C6.5 | Round results agree on both clients | ⬜ | `CA_RoundEnd` |
 | C6.6 | A desync is detected and ends as a draw, not a crash | ⬜ | `DESYNC_DRAW` |
-| C6.7 | Post-match screen: rematch | ⬜ | `AC_PostMatch`, `CA_PostMatch` |
+| C6.7 | Post-match screen: rematch | ⬜ | `AC_PostMatch`, `CA_PostMatch`; casual/ranked only. Lobby matches go straight back to the lobby |
 | C6.8 | Post-match screen: exit to menu | ⬜ | `AC_FinishPostMatch` |
 | C6.9 | Match result is saved | ⬜ | |
 

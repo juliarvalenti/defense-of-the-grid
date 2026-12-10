@@ -106,6 +106,6 @@ Arena differences from the casual match:
 
 - Whether P2P works at all, given production used TCP relay. Test over Tailscale.
 - Whether P2P traffic between clients uses DTLS, and so whether the server must issue `rsa_pub`/`rsa_priv`.
-- Rematch and the post-match flow (`AC_PostMatch`); not seen yet.
+- Rematch (`AC_PostMatch`, `match/find` with `rematch: true`): lobbies have none (players go back to the lobby and ready up again), so it is probably casual/ranked only. Not seen yet.
 - Why nWay chose TCP relay after a successful `CA_InitUDP`: NAT policy, the opponent, or our UDP relay.
 - Whether `servercheck`/`servercheckmessage` shows a message to the player.

@@ -76,9 +76,36 @@ Seen: `/authenticate`, `/ping`, `/lobby/get/cqchecker`, `/lobby/set/cqstatus` (r
 
 Addresses come from nWayPlay `/login`'s `domainList`: `messageTcp` 8090, `lobbyTcp` 8190 (plus websocket variants the PC client doesn't use).
 
+## Observed: lobby match, best of 3 (2026-12-09)
+
+**Verified** by capture. Two Steam players in a lobby; this client was slot 1 and won 2–0.
+
+Lobby (TCP, JSON):
+
+1. `/lobby/create`, then `/lobby/invitation/invite` per invite → push **3100** (invite sent); **3102** when accepted, then **3000** (player joined).
+2. Each player `/lobby/match/join {matchQueueNum, spectateMode}` → push **3050** (queues: `{queueNum: {side: [{pid, ready, spectateMode}]}}`).
+3. `/lobby/match/set/ready` → push **3051** `{pid, ready}`. When both are ready → push **3052** `{matchId, matchPidList, matchQueueNum, arenaServerInfo: {}}`.
+   `matchId` looks like `BFTG@0:<uuid>`. Players update `/lobby/set/playerdata` (push 3003) around state changes.
+4. The client then uses **HTTP** matchmaking: `match/find` with `match_type: "LOBBY"`, `join_code: <matchId>`,
+   `match_settings {format: 2, time: 18000}`; `match/poll` returns the arena once both have joined.
+5. After the match: `/lobby/match/finish {pidToExclude}` → push **3053** `{matchQueueNum, matchPidList, matchData: null}`, and 3050 with the queues reset.
+
+Arena differences from the casual match:
+
+- `CA_Join`: `roundSetFormat` 2 (`BestOf3`), `roundTime` 18000, `matchType` 0 (`NORMAL`), even though it came from a lobby.
+- **The server sent `AC_InitUDP`.** The client ran STUN and answered with `CA_InitUDP` over UDP:
+  NAT `mapping` 2 (`ENDPOINT_INDEPENDENT`), `filtering` 4 (`ADDRESS_AND_PORT_DEPENDENT`), `isSuccess` true.
+  Ports arrive **negative**: the client casts them to `short`, so read them as `port & 0xFFFF`.
+  The server never answered over UDP. About 5 s later it chose `TCP_RELAY`, input delay 4 again.
+  (Our proxy relays UDP from its own socket, which may have affected this; unknown.)
+- Between rounds: `AC_RoundEnd(isFinished: false, roundResult)` → ~12 s → `CA_UpdateLoadingProgress(100)` → `AC_StartRound(roundId + 1)`.
+  The match ended with `AC_RoundEnd(isFinished: true)` after round 1; no `AC_PostMatch` was sent.
+- Volume over ~8.5 minutes: 9,111 `CCA_Action`, 2,451 `AC_Frame`, 1,664 `CA_Rollback`, 482 `CA_GameStats`, 518 `CA_Ping`.
+
 ## Open questions
 
 - Whether P2P works at all, given production used TCP relay. Test over Tailscale.
 - Whether P2P traffic between clients uses DTLS, and so whether the server must issue `rsa_pub`/`rsa_priv`.
-- Best-of-3 matches, rematch and the post-match flow (`AC_PostMatch`); not seen yet.
+- Rematch and the post-match flow (`AC_PostMatch`); not seen yet.
+- Why nWay chose TCP relay after a successful `CA_InitUDP`: NAT policy, the opponent, or our UDP relay.
 - Whether `servercheck`/`servercheckmessage` shows a message to the player.
